@@ -23,17 +23,30 @@
     </header>
 
     <main class="layout">
-      <section class="card card--mapa">
+      <section class="card card--voos">
         <div class="card__header">
-          <h2>Mapa de assentos</h2>
+          <h2>Voos disponíveis</h2>
+          <span id="total-voos" class="badge badge--livre">4 voos</span>
+        </div>
+        <div id="lista-voos" class="lista-voos" aria-label="Lista de voos disponíveis"></div>
+      </section>
+
+      <div class="layout--conteudo">
+      <section class="card card--mapa" id="dashboard-assentos">
+        <div class="card__header">
+          <h2 id="titulo-mapa">Mapa de assentos</h2>
           <span id="status-voo" class="badge badge--livre">Assentos disponíveis</span>
         </div>
 
-        <div class="legenda">
-          <span><i class="dot dot--livre"></i> Livre</span>
-          <span><i class="dot dot--ocupado"></i> Ocupado</span>
-          <span><i class="dot dot--fumante"></i> Fumante (1–5)</span>
-          <span><i class="dot dot--naofumante"></i> Não fumante (6–10)</span>
+        <div class="legenda" role="toolbar" aria-label="Filtrar setor no mapa">
+          <span class="legenda__item legenda__item--info"><i class="dot dot--livre"></i> Livre</span>
+          <span class="legenda__item legenda__item--info"><i class="dot dot--ocupado"></i> Ocupado</span>
+          <button type="button" class="legenda__item legenda__item--setor" data-setor="1">
+            <i class="dot dot--fumante"></i> Fumante (1–5)
+          </button>
+          <button type="button" class="legenda__item legenda__item--setor" data-setor="2">
+            <i class="dot dot--naofumante"></i> Não fumante (6–10)
+          </button>
         </div>
 
         <div id="mapa-assentos" class="mapa-assentos" aria-label="Mapa de assentos do avião"></div>
@@ -45,14 +58,14 @@
         <form id="form-reserva" class="form-reserva">
           <fieldset>
             <legend>Setor preferido</legend>
-            <label class="radio-card">
+            <label class="radio-card" data-setor-label="1">
               <input type="radio" name="setor" value="1" checked>
               <span>
                 <strong>Fumante</strong>
                 <small>Assentos 1 a 5</small>
               </span>
             </label>
-            <label class="radio-card">
+            <label class="radio-card" data-setor-label="2">
               <input type="radio" name="setor" value="2">
               <span>
                 <strong>Não fumante</strong>
@@ -76,6 +89,7 @@
 
         <div id="resultado" class="resultado" role="status" aria-live="polite"></div>
       </section>
+      </div>
     </main>
   </div>
 

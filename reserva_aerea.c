@@ -605,7 +605,20 @@ static int processarReserva(int assentos[CAPACIDADE], int opcao)
 #define HTTP_BUFFER 8192
 #define FRONTEND_DIR "frontend"
 
-static int assentosGlobais[CAPACIDADE];
+static int contarAssentosLivres(const int assentos[CAPACIDADE]);
+
+static int indiceVooPorId(int id)
+{
+    int indice;
+
+    for (indice = 0; indice < MAX_VOOS; indice++) {
+        if (voos[indice].id == id) {
+            return indice;
+        }
+    }
+
+    return -1;
+}
 
 static const char *nomeSetor(int setorFumante)
 {
@@ -738,25 +751,66 @@ static void responderJson(int cliente, int status, const char *json)
     enviarResposta(cliente, status, "application/json; charset=utf-8", json);
 }
 
-static void responderAssentos(int cliente)
+static void responderAssentos(int cliente, int idVoo)
 {
-    char json[512];
+    char json[640];
     char lista[128];
     int indice;
     int offset = 0;
+    int indiceVoo = indiceVooPorId(idVoo);
 
-    normalizarEstadoAssentos(assentosGlobais);
+    if (indiceVoo < 0) {
+        responderJson(cliente, 404, "{\"sucesso\":false,\"mensagem\":\"Voo nao encontrado.\"}");
+        return;
+    }
+
+    normalizarEstadoAssentos(voos[indiceVoo].assentos);
 
     for (indice = 0; indice < CAPACIDADE; indice++) {
         offset += snprintf(lista + offset, sizeof(lista) - (size_t)offset,
-                           "%s%d", indice > 0 ? "," : "", assentosGlobais[indice]);
+                           "%s%d", indice > 0 ? "," : "", voos[indiceVoo].assentos[indice]);
     }
 
     snprintf(json, sizeof(json),
-             "{\"assentos\":[%s],\"capacidade\":%d,\"aviao_lotado\":%s,"
+             "{\"voo\":%d,\"destino\":\"%s\",\"dia\":\"%s\",\"horario\":\"%s\","
+             "\"assentos\":[%s],\"capacidade\":%d,\"aviao_lotado\":%s,"
              "\"fumante_inicio\":1,\"fumante_fim\":5,\"naofumante_inicio\":6,\"naofumante_fim\":10}",
-             lista, CAPACIDADE, aviaoLotado(assentosGlobais) ? "true" : "false");
+             voos[indiceVoo].id, voos[indiceVoo].destino, voos[indiceVoo].dia,
+             voos[indiceVoo].horario, lista, CAPACIDADE,
+             aviaoLotado(voos[indiceVoo].assentos) ? "true" : "false");
 
+    responderJson(cliente, 200, json);
+}
+
+static void responderVoos(int cliente)
+{
+    char json[2048];
+    char lista[1536];
+    int indice;
+    int offset = 0;
+    int vagas;
+
+    offset += snprintf(lista + offset, sizeof(lista) - (size_t)offset, "[");
+
+    for (indice = 0; indice < MAX_VOOS; indice++) {
+        normalizarEstadoAssentos(voos[indice].assentos);
+        vagas = contarAssentosLivres(voos[indice].assentos);
+
+        offset += snprintf(lista + offset, sizeof(lista) - (size_t)offset,
+                           "%s{\"id\":%d,\"destino\":\"%s\",\"dia\":\"%s\",\"horario\":\"%s\","
+                           "\"vagas_livres\":%d,\"capacidade\":%d,\"lotado\":%s}",
+                           indice > 0 ? "," : "",
+                           voos[indice].id,
+                           voos[indice].destino,
+                           voos[indice].dia,
+                           voos[indice].horario,
+                           vagas,
+                           CAPACIDADE,
+                           aviaoLotado(voos[indice].assentos) ? "true" : "false");
+    }
+
+    offset += snprintf(lista + offset, sizeof(lista) - (size_t)offset, "]");
+    snprintf(json, sizeof(json), "{\"voos\":%s}", lista);
     responderJson(cliente, 200, json);
 }
 
@@ -765,9 +819,12 @@ static void responderReserva(int cliente, const char *corpo)
     char json[768];
     int setor = 0;
     int assento = 0;
+    int idVoo = 1;
+    int indiceVoo;
     int aceitaAlternativa = -1;
     int temAceita = 0;
     int temAssento = 0;
+    int temVoo = 0;
     ResultadoReserva resultado;
 
     if (corpo == NULL || !extrairIntJson(corpo, "setor", &setor)) {
@@ -777,6 +834,17 @@ static void responderReserva(int cliente, const char *corpo)
 
     if (setor != OPCAO_FUMANTE && setor != OPCAO_NAO_FUMANTE) {
         responderJson(cliente, 400, "{\"sucesso\":false,\"mensagem\":\"Setor invalido. Use 1 ou 2.\"}");
+        return;
+    }
+
+    temVoo = extrairIntJson(corpo, "voo", &idVoo);
+    if (!temVoo) {
+        idVoo = 1;
+    }
+
+    indiceVoo = indiceVooPorId(idVoo);
+    if (indiceVoo < 0) {
+        responderJson(cliente, 404, "{\"sucesso\":false,\"mensagem\":\"Voo nao encontrado.\"}");
         return;
     }
 
@@ -790,12 +858,13 @@ static void responderReserva(int cliente, const char *corpo)
         aceitaAlternativa = -1;
     }
 
-    resultado = reservarViaApi(assentosGlobais, setor, aceitaAlternativa, assento);
+    resultado = reservarViaApi(voos[indiceVoo].assentos, setor, aceitaAlternativa, assento);
 
     if (resultado.codigo == RESERVA_OK) {
         snprintf(json, sizeof(json),
-                 "{\"sucesso\":true,\"assento\":%d,\"setor\":\"%s\",\"mensagem\":\"%s\"}",
-                 resultado.assento, nomeSetor(resultado.setor_fumante), resultado.mensagem);
+                 "{\"sucesso\":true,\"voo\":%d,\"assento\":%d,\"setor\":\"%s\",\"mensagem\":\"%s\"}",
+                 voos[indiceVoo].id, resultado.assento, nomeSetor(resultado.setor_fumante),
+                 resultado.mensagem);
         responderJson(cliente, 200, json);
         return;
     }
@@ -849,11 +918,31 @@ static void responderReserva(int cliente, const char *corpo)
     responderJson(cliente, 500, json);
 }
 
-static void responderReset(int cliente)
+static void responderReset(int cliente, const char *corpo)
 {
-    inicializarAssentos(assentosGlobais);
-    normalizarEstadoAssentos(assentosGlobais);
-    responderJson(cliente, 200, "{\"sucesso\":true,\"mensagem\":\"Sistema reiniciado.\"}");
+    int idVoo = 0;
+    int indice;
+    int indiceVoo;
+
+    if (corpo != NULL && extrairIntJson(corpo, "voo", &idVoo) && idVoo > 0) {
+        indiceVoo = indiceVooPorId(idVoo);
+        if (indiceVoo < 0) {
+            responderJson(cliente, 404, "{\"sucesso\":false,\"mensagem\":\"Voo nao encontrado.\"}");
+            return;
+        }
+
+        inicializarAssentos(voos[indiceVoo].assentos);
+        normalizarEstadoAssentos(voos[indiceVoo].assentos);
+        responderJson(cliente, 200, "{\"sucesso\":true,\"mensagem\":\"Voo reiniciado.\"}");
+        return;
+    }
+
+    for (indice = 0; indice < MAX_VOOS; indice++) {
+        inicializarAssentos(voos[indice].assentos);
+        normalizarEstadoAssentos(voos[indice].assentos);
+    }
+
+    responderJson(cliente, 200, "{\"sucesso\":true,\"mensagem\":\"Todos os voos foram reiniciados.\"}");
 }
 
 static void normalizarCaminho(const char *caminhoOriginal, char *caminhoLimpo, size_t tamanho)
@@ -980,9 +1069,31 @@ static void tratarRequisicao(int cliente, const char *requisicao)
         corpo += 4;
     }
 
+    if (strcmp(caminho, "/api/voos") == 0) {
+        if (strcmp(metodo, "GET") == 0) {
+            responderVoos(cliente);
+            return;
+        }
+        enviarResposta(cliente, 405, "text/plain; charset=utf-8", "Metodo nao permitido. Use GET.");
+        return;
+    }
+
+    {
+        int idVooAssentos = 0;
+
+        if (sscanf(caminho, "/api/voos/%d/assentos", &idVooAssentos) == 1) {
+            if (strcmp(metodo, "GET") == 0) {
+                responderAssentos(cliente, idVooAssentos);
+                return;
+            }
+            enviarResposta(cliente, 405, "text/plain; charset=utf-8", "Metodo nao permitido. Use GET.");
+            return;
+        }
+    }
+
     if (strcmp(caminho, "/api/assentos") == 0) {
         if (strcmp(metodo, "GET") == 0) {
-            responderAssentos(cliente);
+            responderAssentos(cliente, 1);
             return;
         }
         enviarResposta(cliente, 405, "text/plain; charset=utf-8", "Metodo nao permitido. Use GET.");
@@ -1007,7 +1118,7 @@ static void tratarRequisicao(int cliente, const char *requisicao)
             enviarResposta(cliente, 405, "text/plain; charset=utf-8", "Metodo nao permitido. Use POST.");
             return;
         }
-        responderReset(cliente);
+        responderReset(cliente, corpo);
         return;
     }
 
@@ -1033,9 +1144,11 @@ static int executarServidorHttp(int porta)
     char buffer[HTTP_BUFFER];
     ssize_t bytesLidos;
     int opt = 1;
+    int indice;
 
-    inicializarAssentos(assentosGlobais);
-    normalizarEstadoAssentos(assentosGlobais);
+    for (indice = 0; indice < MAX_VOOS; indice++) {
+        normalizarEstadoAssentos(voos[indice].assentos);
+    }
 
     servidor = socket(AF_INET, SOCK_STREAM, 0);
     if (servidor < 0) {
@@ -1065,7 +1178,8 @@ static int executarServidorHttp(int porta)
     printf("=== Servidor HTTP ===\n");
     printf("Porta: %d\n", porta);
     printf("Frontend: http://0.0.0.0:%d\n", porta);
-    printf("API assentos: GET  http://127.0.0.1:%d/api/assentos\n", porta);
+    printf("API voos:    GET  http://0.0.0.0:%d/api/voos\n", porta);
+    printf("API assentos: GET  http://0.0.0.0:%d/api/voos/{id}/assentos\n", porta);
     printf("API reservar: POST http://127.0.0.1:%d/api/reservar\n", porta);
     printf("API reset:    POST http://127.0.0.1:%d/api/reset\n", porta);
     printf("Pressione Ctrl+C para encerrar.\n\n");
