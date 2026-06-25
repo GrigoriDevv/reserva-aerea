@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reserva Aérea</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="header__brand">
+        <span class="header__icon" aria-hidden="true">✈</span>
+        <div>
+          <h1>Reserva Aérea</h1>
+          <p>Sistema inteligente de assentos</p>
+        </div>
+      </div>
+      <button type="button" id="btn-reset" class="btn btn--ghost">Reiniciar voo</button>
+    </header>
+
+    <main class="layout">
+      <section class="card card--mapa">
+        <div class="card__header">
+          <h2>Mapa de assentos</h2>
+          <span id="status-voo" class="badge badge--livre">Assentos disponíveis</span>
+        </div>
+
+        <div class="legenda">
+          <span><i class="dot dot--livre"></i> Livre</span>
+          <span><i class="dot dot--ocupado"></i> Ocupado</span>
+          <span><i class="dot dot--fumante"></i> Fumante (1–5)</span>
+          <span><i class="dot dot--naofumante"></i> Não fumante (6–10)</span>
+        </div>
+
+        <div id="mapa-assentos" class="mapa-assentos" aria-label="Mapa de assentos do avião"></div>
+      </section>
+
+      <section class="card card--reserva">
+        <h2>Nova reserva</h2>
+
+        <form id="form-reserva" class="form-reserva">
+          <fieldset>
+            <legend>Setor preferido</legend>
+            <label class="radio-card">
+              <input type="radio" name="setor" value="1" checked>
+              <span>
+                <strong>Fumante</strong>
+                <small>Assentos 1 a 5</small>
+              </span>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="setor" value="2">
+              <span>
+                <strong>Não fumante</strong>
+                <small>Assentos 6 a 10</small>
+              </span>
+            </label>
+          </fieldset>
+
+          <label class="checkbox-row">
+            <input type="checkbox" id="escolher-assento">
+            Escolher assento específico
+          </label>
+
+          <div id="grupo-assento" class="grupo-assento" hidden>
+            <label for="assento">Número do assento</label>
+            <select id="assento" name="assento"></select>
+          </div>
+
+          <button type="submit" class="btn btn--primary" id="btn-reservar">Confirmar reserva</button>
+        </form>
+
+        <div id="resultado" class="resultado" role="status" aria-live="polite"></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="dialog-alternativa" class="dialog">
+    <form method="dialog" class="dialog__content">
+      <h3>Setor lotado</h3>
+      <p id="dialog-mensagem"></p>
+      <div class="dialog__actions">
+        <button type="button" id="btn-recusar" class="btn btn--ghost" value="recusar">Próximo voo</button>
+        <button type="button" id="btn-aceitar" class="btn btn--primary" value="aceitar">Aceitar setor alternativo</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>
